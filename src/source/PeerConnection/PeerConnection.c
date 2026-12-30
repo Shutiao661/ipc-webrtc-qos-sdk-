@@ -1794,7 +1794,23 @@ STATUS addTransceiver(PRtcPeerConnection pPeerConnection, PRtcMediaStreamTrack p
     // TODO: Add ssrc duplicate detection here not only relying on RAND()
     CHK_STATUS(createKvsRtpTransceiver(direction, pKvsPeerConnection, ssrc, rtxSsrc, pRtcMediaStreamTrack, NULL, pRtcMediaStreamTrack->codec,
                                        &pKvsRtpTransceiver));
-    CHK_STATUS(createJitterBuffer(onFrameReadyFunc, onFrameDroppedFunc, depayFunc, DEFAULT_JITTER_BUFFER_MAX_LATENCY, clockRate,
+
+        /* [IPC-QOS 二开] 支持通过环境变量 KVS_JB_MAX_LATENCY_MS 动态配置 JitterBuffer 最大等待延迟（ms） */
+    UINT32 jbMaxLatency = DEFAULT_JITTER_BUFFER_MAX_LATENCY;
+    {
+        const char* envJbMs = getenv("KVS_JB_MAX_LATENCY_MS");
+        if (envJbMs != NULL && envJbMs[0] != '\0') {
+            long parsedMs = strtol(envJbMs, NULL, 10);
+            /* 安全边界校验：限制在 50ms ~ 5000ms，防止非法值导致异常丢帧或溢出 */
+            if (parsedMs >= 50 && parsedMs <= 5000) {
+                jbMaxLatency = (UINT32)(parsedMs * HUNDREDS_OF_NANOS_IN_A_MILLISECOND);
+                DLOGI("[IPC-QOS] Override JitterBuffer maxLatency = %ld ms", parsedMs);
+            }
+        }
+    }
+
+    
+    CHK_STATUS(createJitterBuffer(onFrameReadyFunc, onFrameDroppedFunc, depayFunc, jbMaxLatency, clockRate,
                                   (UINT64) pKvsRtpTransceiver, &pJitterBuffer));
     CHK_STATUS(kvsRtpTransceiverSetJitterBuffer(pKvsRtpTransceiver, pJitterBuffer));
 
