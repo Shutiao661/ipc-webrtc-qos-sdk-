@@ -16,3 +16,7 @@ venv/
 
 .SignalingCache_v*
 .kiro/
+
+# Local build & test media
+build/
+qos_lab/media/*.h264
